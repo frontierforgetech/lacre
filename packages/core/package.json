@@ -60,14 +60,14 @@
     "rfc8785"
   ],
   "author": "Jared Klopstein",
-  "homepage": "https://jaredklopstein.github.io/lacre",
+  "homepage": "https://lacre.dev",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JaredKlopstein/lacre.git",
+    "url": "git+https://github.com/frontierforgetech/lacre.git",
     "directory": "packages/core"
   },
   "bugs": {
-    "url": "https://github.com/JaredKlopstein/lacre/issues"
+    "url": "https://github.com/frontierforgetech/lacre/issues"
   },
   "publishConfig": {
     "access": "public"

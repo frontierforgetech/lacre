@@ -12,7 +12,7 @@ node packages/verifier/bin/lacre-verify.mjs evidence.json --trust digicert-root.
 ```
 
 Run from a source checkout after `pnpm install && pnpm run build` (see
-[Getting started from source](https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md)).
+[Getting started from source](https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md)).
 Without a checkout, `npx @lacre/verifier evidence.json --trust digicert-root.pem` does the same.
 
 Exit codes: `0` verified, `1` verification failed, `2` bundle unreadable or bad arguments.
