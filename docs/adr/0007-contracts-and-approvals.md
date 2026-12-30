@@ -38,6 +38,17 @@ this build does not recognise — is a **deny** unless the operator writes
 exists because a bug that stops real work is a real cost, but it has to be
 chosen deliberately and it is visible in the configuration.
 
+One case is refused under either policy: the rule is sound, but the agent's own
+value could not be judged. If `fail_open` covered that, the agent could switch a
+rule off by what it sends.
+
+- **A match that runs too long.** JavaScript's regex engine backtracks, and
+  `^(a+)+$` is seven characters. A match is stopped after 100 ms, whatever the
+  pattern is, rather than by guessing which patterns are slow.
+- **A value that is not a string**, for a `matches` predicate that sets
+  `onNonString: 'refuse'`. The default is `skip`: a deny on `cmd` matching `rm`
+  does not see `["rm", "-rf"]`.
+
 `errored` is reported on every verdict, so an operator can alert on rules that
 are quietly not working rather than discovering it during an incident.
 
@@ -47,6 +58,27 @@ A contract is a plain object, so a contract set can later come from a file or a
 table without this module changing. That is also why an unknown operator is an
 error rather than a non-match: configuration written by a newer build must not
 degrade into an allow on an older one.
+
+### A call the rules cannot be applied to is refused
+
+The agent chooses the shape of its messages, so a shape the gate cannot judge
+must not be a way around it. With a contract set, these are refused and recorded
+as `denied`, whatever the rules say:
+
+| The `tools/call` | Why it cannot be judged |
+|---|---|
+| has no `id`, or one that is not a string or a number | no answer can be matched to it, so its outcome could not be recorded |
+| is inside a JSON array | the current MCP version has no batches, and one answer would cover several calls |
+| names no tool | no rule can match it |
+| has `arguments` that are not an object, `null` included | argument rules, the approval key and the receipt all expect one |
+| has the same key twice in any object | this parser keeps the last, and a server may keep the first |
+
+The whole line is dropped, with one receipt for each call in it. The receipt has
+the reason and no `contract_id`, because no rule was reached. The agent gets an
+error for each entry that has an id. A repeated key is refused on any message,
+because which method it carries is the thing in doubt.
+
+Without a contract set these are still forwarded, as before.
 
 ### Dry run forwards everything
 
@@ -58,12 +90,24 @@ can be proven against real traffic before it is allowed to break anything.
 `dry_run` is written only when it is true, so its absence on an older receipt
 cannot be read as a claim that the gate was live.
 
+A dry run does not use up an approval. It leaves no receipt for a call with no
+usable id or inside an array, since no answer can be matched to it, so look for
+those in the agent's own traffic before going live.
+
 ### An approval is bound to one action, not one tool
 
 The approval key is `SHA-256` over the RFC 8785 canonicalization of
 `{ tool, arguments }` — the same function the receipt uses for `input_hash`.
 Approving `delete_file` on `/tmp/scratch` does not authorise `delete_file` on
 `/`. Argument key order does not matter; any value difference does.
+
+### An approval covers one call
+
+A person who approves a payment once means once. A grant is used up when the
+call is forwarded, not when it succeeds, because the gateway cannot know whether
+a failed call had an effect. `reusable: true` makes a grant cover every identical
+call, and `ttlMs` works with either. `ApprovalStore.claim` reads the decision and
+uses it up in one step; a durable store has to do the same.
 
 ### "Hold" means refused now, retriable once answered
 
@@ -108,9 +152,9 @@ instead of silently forwarding a call the gate refused.
   gateway will neither see it nor stop it. This belongs in the README in those
   words, because a reader who believes otherwise is worse off than one who
   never heard of it.
-- **A notification is not gated.** A `tools/call` with no JSON-RPC id expects
-  no response, so there is no channel on which to refuse it. It is forwarded
-  unchanged and nothing is recorded.
+- **The `lacre-mcp-gateway` command does not decide.** It has no option for a
+  contract set, so it forwards everything. Contracts are available in code,
+  through `createMcpGateway`.
 - **The approval store that ships is in-memory.** A gateway restart forgets
   every pending request and every grant. The interface is public so a durable
   store can live with the operator's own review queue; the one in this package

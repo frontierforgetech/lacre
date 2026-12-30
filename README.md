@@ -77,14 +77,17 @@ Shipped in core, two ways to record an MCP tool call
   back — which an in-agent recorder, dying with the agent, cannot.
 
   With a **contract set** it also decides, before the call is forwarded
-  ([ADR 0007](docs/adr/0007-contracts-and-approvals.md)). A contract matches on
+  ([ADR 0007](docs/adr/0007-contracts-and-approvals.md)). For now a contract set
+  can only be passed in code, to `createMcpGateway`: the `lacre-mcp-gateway`
+  command has no option for one and forwards everything. A contract matches on
   tool name, side-effect class and argument predicates, and either allows the
   call, refuses it, or holds it for a person. A refusal never reaches the
   server: the agent gets a JSON-RPC error and the chain gets a receipt with
   `outcome: denied`, naming the rule that refused it. `require_approval` holds
   the call instead, recording `outcome: escalated`, and the approval is bound to
   a hash of the tool *and its arguments* — approving a delete of `/tmp/scratch`
-  does not approve a delete of `/`. Rules fail **closed** by default, and
+  does not approve a delete of `/`. An approval covers **one call** unless it is
+  granted as `reusable`. Rules fail **closed** by default, and
   `dryRun` lets a rule be proven against real traffic before it can break
   anything. Without a contract set the gateway forwards everything, exactly as
   before.
@@ -93,8 +96,10 @@ Shipped in core, two ways to record an MCP tool call
   not pass *through this proxy*, and that the refusal is in a signed, chained
   record the agent cannot write. It is **not egress control**: an agent holding
   its own API keys can reach the service directly, and the gateway will neither
-  see it nor stop it. It does not gate a `tools/call` with no JSON-RPC id, which
-  expects no response and so offers nothing to refuse on. And "hold" means
+  see it nor stop it. A `tools/call` the rules cannot be applied to (no usable
+  JSON-RPC id, inside a JSON array, arguments that are not an object, a repeated
+  key) is refused and recorded, not forwarded. A `matches` rule skips a value that
+  is not a string unless it sets `onNonString: 'refuse'`. And "hold" means
   refused now with a retriable error, not a request parked on an open wire — an
   agent that never retries never runs the approved call. As always, a receipt's
   absence proves nothing.

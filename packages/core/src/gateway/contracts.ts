@@ -19,13 +19,16 @@
  *  - **An unevaluable predicate is not an allow.** The default is fail-closed:
  *    if the gate cannot tell, it refuses. A gate that fails open is not a gate.
  *    `onError: 'fail_open'` is available because a bug that stops real work is
- *    a real cost, but it has to be chosen in writing.
+ *    a real cost, but it has to be chosen in writing. It covers a broken rule,
+ *    not a value the agent chose to make a rule unanswerable: that is refused
+ *    either way, or the agent could switch a rule off by what it sends.
  *
  * Predicates are data, not functions, so a contract set can later come from a
  * file or a database without this module changing. That is also why an
  * operator this build does not recognise is an error rather than a non-match:
  * configuration written by a newer build must not quietly become an allow.
  */
+import { createContext, Script } from 'node:vm';
 import type { ContractResult, SideEffectClass } from '../receipt/schema.js';
 
 /** A test against one tool argument. Addressed by dotted path. */
@@ -33,7 +36,17 @@ export type ArgumentPredicate =
   | { readonly path: string; readonly op: 'exists' }
   | { readonly path: string; readonly op: 'absent' }
   | { readonly path: string; readonly op: 'equals'; readonly value: string | number | boolean }
-  | { readonly path: string; readonly op: 'matches'; readonly pattern: string };
+  | {
+      readonly path: string;
+      readonly op: 'matches';
+      readonly pattern: string;
+      /**
+       * What a value that is there but is not a string does. `skip`, the
+       * default, means the predicate does not hold, so a deny on `cmd` matching
+       * `rm` lets `["rm", "-rf"]` through. `refuse` refuses the call instead.
+       */
+      readonly onNonString?: 'skip' | 'refuse';
+    };
 
 /** What a matching contract does to the call. */
 export type ContractEffect = 'allow' | 'deny' | 'require_approval';
@@ -78,14 +91,45 @@ export interface ContractVerdict {
   readonly errored: boolean;
 }
 
-/** Longer than any sane rule, and short enough to bound the regex engine. */
+/** Longer than any sane rule. It does not bound the match: `^(a+)+$` is 7 characters. */
 const MAX_PATTERN_LENGTH = 1000;
+
+/** A sane match takes microseconds. The agent picks the value, so the time is capped. */
+const MATCH_TIMEOUT_MS = 100;
 
 /** Ranks effects by restrictiveness. A higher number outranks a lower one. */
 const SEVERITY: Record<ContractEffect, number> = { allow: 0, require_approval: 1, deny: 2 };
 
 /** Thrown internally when a predicate cannot be decided; never escapes. */
 class PredicateError extends Error {}
+
+/** The agent's value, not the rule, is what cannot be decided. Refused under either failure policy. */
+class ValueError extends PredicateError {}
+
+const matchScope: { regex: RegExp | null; value: string } = { regex: null, value: '' };
+const matchContext = createContext(matchScope);
+const matchScript = new Script('regex.test(value)');
+
+/**
+ * `regex.test(value)`, stopped after `MATCH_TIMEOUT_MS`.
+ *
+ * JavaScript's engine backtracks, so some patterns take exponential time on
+ * some values. Looking for risky patterns misses some and rejects good ones.
+ * A script run by `node:vm` can be interrupted while the regex is running, so
+ * the limit holds whatever the pattern is.
+ */
+function boundedTest(regex: RegExp, value: string): boolean {
+  matchScope.regex = regex;
+  matchScope.value = value;
+  try {
+    return matchScript.runInContext(matchContext, { timeout: MATCH_TIMEOUT_MS }) === true;
+  } catch {
+    throw new ValueError(`the pattern took longer than ${MATCH_TIMEOUT_MS} ms on this value`);
+  } finally {
+    matchScope.regex = null;
+    matchScope.value = '';
+  }
+}
 
 /**
  * Resolve a dotted path against tool arguments, reading own properties only.
@@ -135,9 +179,14 @@ function holds(predicate: ArgumentPredicate, args: Record<string, unknown> | und
       } catch {
         throw new PredicateError('pattern is not a valid regular expression');
       }
-      // A non-string argument does not match, and that is not an error: the
-      // rule simply does not apply to this call.
-      return found && typeof value === 'string' && regex.test(value);
+      if (!found) return false;
+      if (typeof value === 'string') return boundedTest(regex, value);
+      const onNonString: unknown = predicate.onNonString ?? 'skip';
+      if (onNonString === 'refuse') throw new ValueError(`the value at ${predicate.path} is not a string`);
+      if (onNonString !== 'skip') throw new PredicateError(`unknown onNonString ${JSON.stringify(onNonString)}`);
+      // By default a non-string argument does not match, and that is not an
+      // error: the rule simply does not apply to this call.
+      return false;
     }
     default: {
       // An operator this build does not know. Not a non-match: see the header.
@@ -178,8 +227,9 @@ const RESULT_FOR: Record<ContractEffect, ContractResult> = {
  *
  * Returns the verdict of the most restrictive matching contract. A contract
  * whose predicates could not be evaluated is a deny under `fail_closed` (the
- * default) and is skipped under `fail_open`; either way `errored` is true, so
- * a caller can alert on rules that are silently not working.
+ * default) and is skipped under `fail_open`, unless the agent's own value is
+ * what could not be evaluated, which is a deny under both. Either way `errored`
+ * is true, so a caller can alert on rules that are silently not working.
  */
 export function evaluateContracts(set: ContractSet, call: GatewayCall): ContractVerdict {
   const failClosed = (set.onError ?? 'fail_closed') === 'fail_closed';
@@ -206,13 +256,15 @@ export function evaluateContracts(set: ContractSet, call: GatewayCall): Contract
       });
     } catch (err) {
       errored = true;
-      if (!failClosed) continue;
+      const ofTheValue = err instanceof ValueError;
+      if (!failClosed && !ofTheValue) continue;
       const why = err instanceof Error ? err.message : String(err);
       consider({
         effect: 'deny',
         contractId: contract.id,
         result: 'rejected',
-        reason: `contract ${contract.id} could not be evaluated (${why}); refusing because the failure policy is fail_closed`,
+        reason: `contract ${contract.id} could not be evaluated (${why}); refusing because ` +
+          (ofTheValue ? 'the value came from the agent' : 'the failure policy is fail_closed'),
         errored: true,
       });
     }

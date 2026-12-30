@@ -342,6 +342,61 @@ describe('the evaluator is total and fails closed', () => {
   });
 });
 
+describe('a value the agent chose cannot stop or switch off a rule', () => {
+  const slow = (pattern: string): Contract => ({
+    id: 'slow',
+    effect: 'deny',
+    where: [{ path: 'path', op: 'matches', pattern }],
+  });
+
+  it.each(['^(a+)+$', '^(a|a)+$', '^(a|aa)+$'])('stops %s and refuses the call', (pattern) => {
+    const started = performance.now();
+    const v = evaluateContracts(set([slow(pattern)]), call({ args: { path: `${'a'.repeat(60)}!` } }));
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(v.effect).toBe('deny');
+    expect(v.errored).toBe(true);
+    expect(v.reason).toMatch(/took longer than/);
+  });
+
+  it('refuses it under fail_open too', () => {
+    const v = evaluateContracts(
+      set([slow('^(a+)+$')], { onError: 'fail_open' }),
+      call({ args: { path: `${'a'.repeat(60)}!` } }),
+    );
+    expect(v.effect).toBe('deny');
+    expect(v.reason).toMatch(/came from the agent/);
+  });
+
+  it('still answers a long value that is quick to match', () => {
+    const v = evaluateContracts(set([slow('/etc/passwd$')]), call({ args: { path: `${'x'.repeat(200_000)}/etc/passwd` } }));
+    expect(v.effect).toBe('deny');
+    expect(v.errored).toBe(false);
+  });
+
+  const cmd = (onNonString?: 'skip' | 'refuse'): Contract => ({
+    id: 'no-rm',
+    effect: 'deny',
+    where: [{ path: 'cmd', op: 'matches', pattern: 'rm', ...(onNonString ? { onNonString } : {}) }],
+  });
+
+  it('refuses a value that is not a string when the rule asks for that', () => {
+    const args = { cmd: ['rm', '-rf'] };
+    expect(evaluateContracts(set([cmd()]), call({ args })).effect).toBe('allow');
+    for (const onError of ['fail_closed', 'fail_open'] as const) {
+      const v = evaluateContracts(set([cmd('refuse')], { onError }), call({ args }));
+      expect(v.effect).toBe('deny');
+      expect(v.reason).toMatch(/not a string/);
+    }
+    // Missing is not the same as there but not a string.
+    expect(evaluateContracts(set([cmd('refuse')]), call({ args: {} })).effect).toBe('allow');
+  });
+
+  it('does not read a misspelt setting as skip', () => {
+    const v = evaluateContracts(set([cmd('deny' as never)]), call({ args: { cmd: ['rm'] } }));
+    expect(v.effect).toBe('deny');
+  });
+});
+
 describe('dry run', () => {
   it('reports the verdict it would have reached', () => {
     const v = evaluateContracts(

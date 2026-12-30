@@ -397,7 +397,7 @@ describe('approvals', () => {
     const approvals = createMemoryApprovalStore({ now: () => clock });
     const gw = gateway({ contracts: { contracts: [needsApproval] }, approvals, now: () => clock });
     const args = { path: '/tmp/a' };
-    approvals.grant(actionHashFor('delete_file', args), { ttlMs: 500 });
+    approvals.grant(actionHashFor('delete_file', args), { ttlMs: 500, reusable: true });
 
     const inTime = call(1, 'delete_file', args);
     expect(gw.fromAgent(inTime).forward).toBe(inTime);
@@ -416,6 +416,47 @@ describe('approvals', () => {
     clock += 10_000_000;
     expect(gw.fromAgent(call(1, 'delete_file', args)).forward).toBeNull();
     expect(storedReceipts().at(-1)!.outcome).toBe('denied');
+  });
+
+  it('covers one call, and the next identical one needs a new answer', () => {
+    const approvals = createMemoryApprovalStore();
+    const gw = gateway({ contracts: { contracts: [needsApproval] }, approvals });
+    const args = { path: '/tmp/a' };
+    gw.fromAgent(call(1, 'delete_file', args));
+    approvals.grant(actionHashFor('delete_file', args));
+
+    expect(gw.fromAgent(call(2, 'delete_file', args)).forward).not.toBeNull();
+    // Used up, and the ask it answered does not come back on its own.
+    expect(approvals.pending()).toHaveLength(0);
+    expect(gw.fromAgent(call(3, 'delete_file', args)).forward).toBeNull();
+    expect(storedReceipts().at(-1)!.outcome).toBe('escalated');
+    expect(approvals.pending()).toHaveLength(1);
+  });
+
+  it('covers every identical call when the grant is reusable', () => {
+    const approvals = createMemoryApprovalStore();
+    const gw = gateway({ contracts: { contracts: [needsApproval] }, approvals });
+    const args = { path: '/tmp/a' };
+    approvals.grant(actionHashFor('delete_file', args), { reusable: true });
+    for (const id of [1, 2, 3]) expect(gw.fromAgent(call(id, 'delete_file', args)).forward).not.toBeNull();
+    expect(gw.fromAgent(call(4, 'delete_file', { path: '/' })).forward).toBeNull();
+  });
+
+  it('does not use up a refusal', () => {
+    const approvals = createMemoryApprovalStore();
+    const gw = gateway({ contracts: { contracts: [needsApproval] }, approvals });
+    approvals.deny(actionHashFor('delete_file', { path: '/' }));
+    for (const id of [1, 2]) gw.fromAgent(call(id, 'delete_file', { path: '/' }));
+    expect(storedReceipts().map((r) => r.outcome)).toEqual(['denied', 'denied']);
+  });
+
+  it('is not used up by a dry run', () => {
+    const approvals = createMemoryApprovalStore();
+    const hash = actionHashFor('delete_file', { path: '/tmp/a' });
+    approvals.grant(hash);
+    const gw = gateway({ contracts: { contracts: [needsApproval], dryRun: true }, approvals });
+    gw.fromAgent(call(1, 'delete_file', { path: '/tmp/a' }));
+    expect(approvals.lookup(hash)?.granted).toBe(true);
   });
 
   it('refuses, and names the fix, when the contract needs approval and no store is configured', () => {
@@ -490,16 +531,6 @@ describe('the agent cannot reach the decision', () => {
     expect(verifyChain(readChain(), keyDirectory(db)).ok).toBe(true);
   });
 
-  it('gates a notification not at all, and records nothing for it', () => {
-    // No id means no reply channel: there is nothing to refuse on and no
-    // outcome to record. Forwarding it unchanged is the only honest option,
-    // and the README says so rather than implying a gate that is not there.
-    const gw = gateway({ contracts: { contracts: [denyWrites] } });
-    const note = JSON.stringify({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'write_file' } });
-    expect(gw.fromAgent(note).forward).toBe(note);
-    expect(storedReceipts()).toHaveLength(0);
-  });
-
   it('fails closed on a contract set it cannot evaluate', () => {
     const gw = gateway({
       contracts: {
@@ -524,5 +555,129 @@ describe('the agent cannot reach the decision', () => {
     });
     const line = call(1, 'write_file');
     expect(gw.fromAgent(line).forward).toBe(line);
+  });
+});
+
+describe('the agent cannot skip the rules by changing the message', () => {
+  const rules = { contracts: [denyWrites] };
+  const write = (over: Record<string, unknown>) =>
+    JSON.stringify({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'write_file' }, ...over });
+  const plain = write({ id: 1 });
+
+  const noAnswer: [string, string][] = [
+    ['no id', write({})],
+    ['a null id', write({ id: null })],
+    ['an id that is a boolean', write({ id: true })],
+    ['an id that is an object', write({ id: { n: 1 } })],
+  ];
+
+  it.each(noAnswer)('refuses and records a call with %s', (_name, line) => {
+    const gw = gateway({ contracts: rules });
+    expect(gw.fromAgent(line)).toEqual({ forward: null, reply: null });
+    const receipts = storedReceipts();
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]!.outcome).toBe('denied');
+    expect(receipts[0]!.lacre.action).toBe('mcp.write_file');
+    expect(receipts[0]!.lacre.contract_result).toBe('rejected');
+    expect(receipts[0]!.lacre).not.toHaveProperty('contract_id');
+    expect(verifyChain(readChain(), keyDirectory(db)).ok).toBe(true);
+  });
+
+  it('refuses them for a tool no rule names, since the outcome could not be recorded', () => {
+    const gw = gateway({ contracts: rules });
+    expect(gw.fromAgent(write({ params: { name: 'read_file' } })).forward).toBeNull();
+    expect(storedReceipts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['an array', `[${plain}]`],
+    ['a nested array', `[[${plain}]]`],
+  ])('refuses a call inside %s', (_name, line) => {
+    const gw = gateway({ contracts: rules });
+    const directive = gw.fromAgent(line);
+    expect(directive.forward).toBeNull();
+    const replies = JSON.parse(directive.reply!) as RpcError[];
+    expect(replies.map((r) => [r.id, r.error.code])).toEqual([[1, LACRE_DENIED_CODE]]);
+    expect(storedReceipts().map((r) => r.outcome)).toEqual(['denied']);
+  });
+
+  it('answers every request in the array, and records every call in it', () => {
+    const gw = gateway({ contracts: rules });
+    const list = JSON.stringify({ jsonrpc: '2.0', id: 'b', method: 'tools/list' });
+    const directive = gw.fromAgent(`[${plain},${list},${write({})}]`);
+    expect(directive.forward).toBeNull();
+    expect((JSON.parse(directive.reply!) as RpcError[]).map((r) => r.id)).toEqual([1, 'b']);
+    expect(storedReceipts()).toHaveLength(2);
+  });
+
+  it('forwards an array with no call in it', () => {
+    const gw = gateway({ contracts: rules });
+    const line = '[{"jsonrpc":"2.0","method":"notifications/initialized"}]';
+    expect(gw.fromAgent(line).forward).toBe(line);
+  });
+
+  it.each([
+    ['a list', ['/']],
+    ['a string', '/'],
+    ['null', null],
+  ])('refuses arguments that are %s, even with an approval for no arguments', (_name, args) => {
+    const approvals = createMemoryApprovalStore();
+    approvals.grant(actionHashFor('x', undefined));
+    const gw = gateway({ contracts: { contracts: [{ id: 'ask', effect: 'require_approval' }] }, approvals });
+    const directive = gw.fromAgent(write({ id: 5, params: { name: 'x', arguments: args } }));
+    expect(directive.forward).toBeNull();
+    expect(asError(directive.reply).id).toBe(5);
+    expect(asError(directive.reply).error.message).toMatch(/arguments are not an object/);
+    // What was sent is on the receipt, by its hash, like any other arguments.
+    expect(storedReceipts()[0]!.input_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('refuses a call that names no tool', () => {
+    const gw = gateway({ contracts: rules });
+    expect(gw.fromAgent(write({ id: 1, params: ['write_file'] })).forward).toBeNull();
+    expect(storedReceipts()[0]!.lacre.action).toBe('mcp.(unnamed)');
+  });
+
+  it.each([
+    ['method', '{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"ping","params":{"name":"write_file"}}'],
+    ['escaped method', '{"jsonrpc":"2.0","id":1,"meth\\u006fd":"tools/call","method":"ping","params":{"name":"write_file"}}'],
+    ['tool name', '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_file","name":"read_file"}}'],
+    ['argument', '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"y","arguments":{"p":"/etc","p" : "/tmp"}}}'],
+  ])('refuses a message that repeats its %s', (_name, line) => {
+    const gw = gateway({ contracts: rules });
+    const directive = gw.fromAgent(line);
+    expect(directive.forward).toBeNull();
+    expect(asError(directive.reply).error.message).toMatch(/same key twice/);
+    expect(storedReceipts().map((r) => r.outcome)).toEqual(['denied']);
+  });
+
+  it('does not mistake text, or the same key in two objects, for a repeated key', () => {
+    const gw = gateway({ contracts: rules });
+    const line = call(1, 'read_file', {
+      text: '{"a":1,"a":2} \\" "a": "a":',
+      list: [{ a: 1 }, { a: 2 }],
+      a: { a: 'a', b: 'b' },
+      b: 'a',
+    });
+    expect(gw.fromAgent(line).forward).toBe(line);
+  });
+
+  it('forwards all of these without a contract set, as before', () => {
+    const gw = gateway();
+    for (const line of [...noAnswer.map(([, l]) => l), `[${plain}]`]) {
+      expect(gw.fromAgent(line)).toEqual({ forward: line, reply: null });
+    }
+    expect(storedReceipts()).toHaveLength(0);
+  });
+
+  it('forwards them on a dry run, and records the one that gets an answer', () => {
+    const gw = gateway({ contracts: { ...rules, dryRun: true } });
+    for (const line of [write({}), `[${plain}]`]) expect(gw.fromAgent(line).forward).toBe(line);
+    const line = write({ id: 9, params: { name: 'x', arguments: ['/'] } });
+    expect(gw.fromAgent(line).forward).toBe(line);
+    gw.fromServer(ok(9, 'done'));
+    const receipts = storedReceipts();
+    expect(receipts.map((r) => [r.outcome, r.lacre.contract_result])).toEqual([['success', 'rejected']]);
+    expect(receipts[0]!.action_detail).toMatchObject({ contract: { dry_run: true } });
   });
 });

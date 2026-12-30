@@ -20,6 +20,10 @@
  * has said "approvals, bound to a specific action hash" since ADR 0002; this
  * is that binding.
  *
+ * **A grant is good for one call** unless the person says `reusable`. Approving
+ * a payment once means once. It is used up when the call is forwarded, whether
+ * or not the call then succeeds, so running it again needs a new answer.
+ *
  * Grants may expire. An expired grant is treated as no grant: the call
  * escalates again rather than proceeding on a stale yes.
  *
@@ -37,6 +41,8 @@ export interface ApprovalDecision {
   readonly granted: boolean;
   /** Epoch milliseconds after which a grant no longer counts. */
   readonly expiresAt?: number;
+  /** True: the grant covers every identical call. Absent or false: one call. */
+  readonly reusable?: boolean;
 }
 
 export interface PendingApproval {
@@ -48,8 +54,14 @@ export interface PendingApproval {
 }
 
 export interface ApprovalStore {
-  /** The decision for this exact action, if anyone has made one. */
+  /** The decision for this exact action, if anyone has made one. Changes nothing. */
   lookup(actionHash: string): ApprovalDecision | undefined;
+  /**
+   * The same decision, for a call that is about to be forwarded. A grant that
+   * is not `reusable` is used up by this, in the same step that reads it, so
+   * two calls cannot both take it.
+   */
+  claim(actionHash: string): ApprovalDecision | undefined;
   /** Register that a decision was asked for, so a person has something to answer. */
   request(req: PendingApproval): void;
   /** Requests nobody has answered yet. */
@@ -68,8 +80,14 @@ export function actionHashFor(tool: string, args: Record<string, unknown> | unde
 }
 
 export interface MemoryApprovalStore extends ApprovalStore {
-  /** Answer yes. `ttlMs` makes the grant expire; without it, it does not. */
-  grant(actionHash: string, opts?: { approvalId?: string; ttlMs?: number }): ApprovalDecision;
+  /**
+   * Answer yes, to one call. `reusable: true` covers every identical call until
+   * the grant is revoked. `ttlMs` makes the grant expire; without it, it does not.
+   */
+  grant(
+    actionHash: string,
+    opts?: { approvalId?: string; ttlMs?: number; reusable?: boolean },
+  ): ApprovalDecision;
   /** Answer no. */
   deny(actionHash: string, opts?: { approvalId?: string }): ApprovalDecision;
   /** Forget a decision, so the next call escalates again. */
@@ -100,6 +118,15 @@ export function createMemoryApprovalStore(opts: { now?: () => number } = {}): Me
       }
       return decision;
     },
+    claim(actionHash) {
+      const decision = this.lookup(actionHash);
+      if (decision?.granted === true && decision.reusable !== true) {
+        // The ask it answered goes too, or it would look unanswered again.
+        decisions.delete(actionHash);
+        requests.delete(actionHash);
+      }
+      return decision;
+    },
     request(req) {
       // Keep the first ask: its timestamp is when the decision was first
       // needed, which is what a reviewer wants to see.
@@ -113,6 +140,7 @@ export function createMemoryApprovalStore(opts: { now?: () => number } = {}): Me
         approvalId: grantOpts.approvalId ?? nextId(),
         granted: true,
         ...(grantOpts.ttlMs !== undefined ? { expiresAt: now() + grantOpts.ttlMs } : {}),
+        ...(grantOpts.reusable === true ? { reusable: true } : {}),
       };
       decisions.set(actionHash, decision);
       return decision;

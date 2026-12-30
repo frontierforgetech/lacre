@@ -42,7 +42,8 @@ agent on stdin/stdout and forwards it unchanged; its own messages go to stderr.
 
 What it records: one signed, chained receipt per tools/call, with issuer_kind
 'gateway' and provenance_class 'observed'. It does not decide, block or alter
-anything, and it only sees traffic routed through it.
+anything, and it only sees traffic routed through it. Contracts, which can refuse
+a call, are not available in this command: they need createMcpGateway, in code.
 `;
 
 export interface GatewayCliOptions {
