@@ -1,6 +1,6 @@
 {
   "name": "@lacre/core",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Tamper-evident receipts for autonomous agents. Hash-chained, signed, locally verifiable. MIT.",
   "license": "MIT",
   "type": "module",
@@ -8,8 +8,8 @@
     "node": ">=22.5.0"
   },
   "bin": {
-    "lacre": "./bin/lacre.mjs",
-    "lacre-mcp-gateway": "./bin/lacre-mcp-gateway.mjs"
+    "lacre": "bin/lacre.mjs",
+    "lacre-mcp-gateway": "bin/lacre-mcp-gateway.mjs"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -60,14 +60,14 @@
     "rfc8785"
   ],
   "author": "Jared Klopstein",
-  "homepage": "https://jaredklopstein.github.io/lacre",
+  "homepage": "https://lacre.dev",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JaredKlopstein/lacre.git",
+    "url": "git+https://github.com/frontierforgetech/lacre.git",
     "directory": "packages/core"
   },
   "bugs": {
-    "url": "https://github.com/JaredKlopstein/lacre/issues"
+    "url": "https://github.com/frontierforgetech/lacre/issues"
   },
   "publishConfig": {
     "access": "public"

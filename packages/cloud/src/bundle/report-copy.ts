@@ -14,7 +14,7 @@ import type { BundleVerdict } from '@lacre/verifier';
  * site's Verify page. This stays the right place to send a reader after the
  * verifier is published, because the guide covers both.
  */
-export const VERIFY_GUIDE_URL = 'https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md';
+export const VERIFY_GUIDE_URL = 'https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md';
 
 /** The verifier command, by the name of its executable. `lacre-verify` is what
  *  @lacre/verifier installs, and what the source checkout runs as

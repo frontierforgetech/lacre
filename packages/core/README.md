@@ -3,7 +3,7 @@
 **Tamper-evident receipts for autonomous agents.**
 
 [lacre.dev](https://lacre.dev) ·
-[Getting started](https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md) ·
+[Getting started](https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md) ·
 `@lacre/core` and `@lacre/verifier` — not published to npm yet; run from source
 
 Agents write structured receipts of every consequential action they take.
@@ -22,8 +22,10 @@ lacre record --action refund.issue \
 lacre chain verify --json
 ```
 
-**Trying it?** The packages are not on npm yet, so run Lacre from a source
-checkout: [Getting started from source](https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md)
+**Trying it?** Install the CLI from npm with `npm install -g @lacre/core`, which
+needs Node.js 22.5 or later and lets the native SQLite module build (see
+**Native dependency** below), or run Lacre from a source checkout:
+[Getting started from source](https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md)
 covers clone and build, a first receipt, and an offline check of a real
 anchored bundle.
 
@@ -102,7 +104,7 @@ is not on sale yet: nothing can be bought or charged today. When bundles open,
 the buyer sends their chain file (`lacre.db`, never `agent.key.json`) and gets
 back a bundle that `lacre-verify` checks offline. The open-source `lacre anchor now` writes only a
 `noop` anchor, which proves nothing. See
-[Make it evidence](https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md#5-make-it-evidence).
+[Make it evidence](https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md#5-make-it-evidence).
 
 ## What this is honestly worth
 

@@ -5,7 +5,7 @@
      one page here with content of its own. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://jaredklopstein.github.io/lacre/demo.html</loc>
+    <loc>https://frontierforgetech.github.io/lacre/demo.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

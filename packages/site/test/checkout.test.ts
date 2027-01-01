@@ -489,7 +489,7 @@ describe('checkout page while bundles cannot be bought here (persona review: Mar
       // React escapes the apostrophe in the markup, so match either side of it.
       expect(html).toContain('The early access list isn');
       expect(html).toContain('taking sign-ups yet.');
-      expect(html).toContain('watch the <a href="https://github.com/JaredKlopstein/lacre">GitHub repository</a>');
+      expect(html).toContain('watch the <a href="https://github.com/frontierforgetech/lacre">GitHub repository</a>');
       expect(html).not.toContain('mailto:null');
       expect(html).not.toContain('we will email you');
       expect(html).not.toMatch(/<form\b|Continue to payment|\/signup/);

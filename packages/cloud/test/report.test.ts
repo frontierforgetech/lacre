@@ -157,7 +157,7 @@ describe('the PDF and HTML reports share one set of words', () => {
   });
 
   it('points to the from-source steps in words that stay true after publishing', () => {
-    expect(VERIFY_GUIDE_URL).toBe('https://github.com/JaredKlopstein/lacre/blob/main/docs/getting-started.md');
+    expect(VERIFY_GUIDE_URL).toBe('https://github.com/frontierforgetech/lacre/blob/main/docs/getting-started.md');
     expect(verifyCommand('out.json')).toBe('lacre-verify out.json --trust <authority-root.pem>');
   });
 
