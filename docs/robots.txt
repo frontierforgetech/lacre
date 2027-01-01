@@ -5,4 +5,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://jaredklopstein.github.io/lacre/sitemap.xml
+Sitemap: https://frontierforgetech.github.io/lacre/sitemap.xml

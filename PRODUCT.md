@@ -8,9 +8,9 @@ agents are in [AGENTS.md](AGENTS.md).
 
 - Name: Lacre
 - Tagline: tamper-evident receipts for autonomous agents
-- Repository: https://github.com/JaredKlopstein/lacre
+- Repository: https://github.com/frontierforgetech/lacre
 - Site: https://lacre.dev
-- Older docs landing: https://jaredklopstein.github.io/lacre (now sends visitors to lacre.dev)
+- Older docs landing: https://frontierforgetech.github.io/lacre (now sends visitors to lacre.dev)
 - Packages: `@lacre/core` (MIT), `@lacre/verifier` (MIT),
   `@lacre/cloud` (commercial, private, not published)
 - Owner: Jared Klopstein

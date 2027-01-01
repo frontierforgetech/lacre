@@ -13,7 +13,7 @@ install pnpm directly instead with `npm i -g pnpm@11.15.1`.
 ## 1. Clone and build
 
 ```bash
-git clone https://github.com/JaredKlopstein/lacre.git
+git clone https://github.com/frontierforgetech/lacre.git
 cd lacre
 pnpm install
 pnpm run build

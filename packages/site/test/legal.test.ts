@@ -188,7 +188,7 @@ describe('/.well-known/security.txt', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
     const body = await res.text();
-    expect(SECURITY_REPORT_URL).toBe('https://github.com/JaredKlopstein/lacre/security/advisories/new');
+    expect(SECURITY_REPORT_URL).toBe('https://github.com/frontierforgetech/lacre/security/advisories/new');
     expect(body.split('\n').slice(0, 2)).toEqual(['Contact: mailto:hello@lacre.dev', `Contact: ${SECURITY_REPORT_URL}`]);
     expect(body).not.toMatch(/owner to supply/);
   });

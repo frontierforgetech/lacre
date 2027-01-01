@@ -16,9 +16,9 @@ import {
  */
 
 const DOCS = new URL('../docs/', import.meta.url).pathname;
-const SITE = 'https://jaredklopstein.github.io/lacre';
+const SITE = 'https://frontierforgetech.github.io/lacre';
 /** Where the rename notice sends readers while no Lacre site deployment is serving. */
-const REPOSITORY = 'https://github.com/JaredKlopstein/lacre';
+const REPOSITORY = 'https://github.com/frontierforgetech/lacre';
 
 const read = (name: string) => readFileSync(join(DOCS, name), 'utf8');
 
@@ -169,7 +169,7 @@ describe('index.html: the redirect stub at the root', () => {
 
   it('canonicalises to lacre.dev, not to itself', () => {
     expect(html).toContain('<link rel="canonical" href="https://lacre.dev/">');
-    expect(html).not.toMatch(/rel="canonical"[^>]*jaredklopstein\.github\.io/);
+    expect(html).not.toMatch(/rel="canonical"[^>]*github\.io/);
   });
 
   it('sends a browser there at once', () => {

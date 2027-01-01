@@ -23,5 +23,5 @@ export const BRAND: Brand = {
   name: 'Lacre',
   domain: 'lacre.dev',
   tagline: 'tamper-evident receipts for AI agents',
-  repository: 'https://github.com/JaredKlopstein/lacre',
+  repository: 'https://github.com/frontierforgetech/lacre',
 };
