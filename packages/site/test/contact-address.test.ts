@@ -58,7 +58,8 @@ describe('the published contact address', () => {
       'docs/index.html',
     ];
     for (const file of files) {
-      const text = readFileSync(join(REPO, file), 'utf8');
+      // The repository's GitHub owner holds the same word and is not a contact address.
+      const text = readFileSync(join(REPO, file), 'utf8').replaceAll('github.com/frontierforgetech/', '');
       expect(text, `${file} still names the old contact domain`).not.toMatch(/frontierforge/i);
     }
   });
